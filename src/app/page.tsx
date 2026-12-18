@@ -55,6 +55,7 @@ import {
   clearAllDepositLedgerEntriesFS,
   subscribeDepositLedgerEntries,
 } from '../lib/firestore';
+import ExcelStockImportModal from '../components/ExcelStockImportModal';
 import { 
   KiltItem, 
   QRBatch, 
@@ -677,6 +678,7 @@ export default function KiltHireApp() {
     brandMake: 'Highland Craftsmen'
   });
   const [selectedBulkBinForPrint, setSelectedBulkBinForPrint] = useState<KiltItem | null>(null);
+  const [showExcelImportModal, setShowExcelImportModal] = useState<boolean>(false);
   const [batchTabFilter, setBatchTabFilter] = useState<'ALL' | 'SERIALIZED' | 'BULK_BINS'>('ALL');
   const [selectedBatchForPrint, setSelectedBatchForPrint] = useState<QRBatch | null>(null);
   const [selectedCodesForReprint, setSelectedCodesForReprint] = useState<string[]>([]);
@@ -15508,6 +15510,28 @@ export default function KiltHireApp() {
               {/* TAB 3: INVENTORY WITH DEDICATED MASTER ADMIN RETIRED STOCK ARCHIVE */}
               {activeTab === 'inventory' && (
                 <div className="space-y-4">
+                  <ExcelStockImportModal
+                    isOpen={showExcelImportModal}
+                    onClose={() => setShowExcelImportModal(false)}
+                    existingItems={items}
+                    pricingMatrix={pricingMatrix}
+                    currentUserName={currentUser?.name || 'Allan'}
+                    getCategoryPrefix={getCategoryPrefix}
+                    onImportItems={async (newItems) => {
+                      await Promise.all(newItems.map(item => upsertItem(item)));
+                      setItems(prev => {
+                        const existingIds = new Set(prev.map(i => i.id));
+                        const uniqueNew = newItems.filter(i => !existingIds.has(i.id));
+                        return [...uniqueNew, ...prev];
+                      });
+                      addAuditLog(
+                        'BULK_EXCEL_IMPORT',
+                        `Imported ${newItems.length} stock item(s) from Excel spreadsheet into Master Stock Catalog.`,
+                        newItems[0]?.id
+                      );
+                      showToast(`📊 Imported ${newItems.length} stock item(s) from Excel!`, 'success');
+                    }}
+                  />
                   <div className="flex flex-wrap items-center justify-between gap-4 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
                     <div className="flex items-center gap-3">
                       <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -15536,6 +15560,14 @@ export default function KiltHireApp() {
                           <Lock className="w-3 h-3 text-slate-400" />
                         </button>
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowExcelImportModal(true)}
+                        className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl shadow-sm flex items-center gap-1.5 transition cursor-pointer"
+                      >
+                        <FileSpreadsheet className="w-4 h-4" /> Import Excel Stock (.xlsx)
+                      </button>
                     </div>
 
                     {inventorySubTab === 'ACTIVE' && (
